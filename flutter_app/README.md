@@ -1,6 +1,6 @@
-# Call Break Pro — Flutter App
+# Call Break — Flutter App
 
-Flutter client for **Call Break Pro** supporting both Portrait and Landscape gameplay, AI bots, live scoreboard, emotes, and WebSocket lobby connectivity.
+Flutter client for **Call Break** supporting both Portrait and Landscape gameplay, AI bots, live scoreboard, emotes, and WebSocket lobby connectivity.
 
 ## Run Locally
 

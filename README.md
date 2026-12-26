@@ -1,4 +1,4 @@
-# Call Break Pro
+# Call Break
 
 Full-stack **Call Break** card game with a Flutter mobile client and a modular Node.js WebSocket multiplayer server.
 

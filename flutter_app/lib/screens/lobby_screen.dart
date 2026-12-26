@@ -86,7 +86,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     ),
                     const SizedBox(height: 16),
                     const Text(
-                      'CALL BREAK PRO',
+                      'CALL BREAK',
                       style: TextStyle(
                         fontSize: 28,
                         fontWeight: FontWeight.w900,

@@ -19,7 +19,7 @@ class CallBreakProApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Call Break Pro',
+      title: 'Call Break',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: Brightness.dark,

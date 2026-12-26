@@ -1,4 +1,4 @@
-# Call Break Pro Backend
+# Call Break Backend
 
 Real-time WebSocket matchmaking and game-room server built with Node.js and `ws`.
 

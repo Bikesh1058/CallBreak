@@ -1,4 +1,4 @@
-name: Build Call Break Pro APK
+name: Build Call Break APK
 
 on:
   push:
@@ -39,5 +39,5 @@ jobs:
       - name: Upload Release APK
         uses: actions/upload-artifact@v4
         with:
-          name: call-break-pro-release-apk
+          name: call-break-release-apk
           path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
