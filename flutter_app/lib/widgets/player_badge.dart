@@ -16,10 +16,11 @@ class PlayerBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 240),
+      duration: const Duration(milliseconds: 220),
+      constraints: BoxConstraints(maxWidth: compact ? 132 : 190),
       padding: EdgeInsets.symmetric(
-        horizontal: compact ? 10 : 14,
-        vertical: compact ? 6 : 8,
+        horizontal: compact ? 8 : 12,
+        vertical: compact ? 5 : 7,
       ),
       decoration: BoxDecoration(
         color: const Color(0xFF0A261C).withValues(alpha: 0.9),
@@ -28,14 +29,14 @@ class PlayerBadge extends StatelessWidget {
           color: isActiveTurn
               ? const Color(0xFFFFD54F)
               : const Color(0xFFD4AF37).withValues(alpha: 0.35),
-          width: isActiveTurn ? 2.2 : 1.0,
+          width: isActiveTurn ? 2.0 : 1.0,
         ),
         boxShadow: isActiveTurn
             ? [
                 BoxShadow(
                   color: const Color(0xFFFFD54F).withValues(alpha: 0.35),
-                  blurRadius: 12,
-                )
+                  blurRadius: 10,
+                ),
               ]
             : null,
       ),
@@ -43,7 +44,7 @@ class PlayerBadge extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           CircleAvatar(
-            radius: compact ? 14 : 17,
+            radius: compact ? 12 : 16,
             backgroundColor: isActiveTurn
                 ? const Color(0xFFD4AF37)
                 : const Color(0xFF1B5E43),
@@ -52,32 +53,38 @@ class PlayerBadge extends StatelessWidget {
               style: TextStyle(
                 color: isActiveTurn ? Colors.black : Colors.white,
                 fontWeight: FontWeight.bold,
-                fontSize: compact ? 13 : 15,
+                fontSize: compact ? 12 : 14,
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                player.name,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: compact ? 12 : 13,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  player.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: compact ? 11 : 13,
+                  ),
                 ),
-              ),
-              Text(
-                'Bid: ${player.tricksWon}/${player.bid == 0 ? "-" : player.bid}  •  ${player.totalScore.toStringAsFixed(1)}',
-                style: TextStyle(
-                  color: const Color(0xFFE6C875),
-                  fontSize: compact ? 10 : 11,
-                  fontWeight: FontWeight.w500,
+                Text(
+                  '${player.tricksWon}/${player.bid == 0 ? "-" : player.bid} • ${player.totalScore.toStringAsFixed(1)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: const Color(0xFFE6C875),
+                    fontSize: compact ? 9.5 : 11,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

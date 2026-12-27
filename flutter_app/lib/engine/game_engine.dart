@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/card_model.dart';
 import '../models/player_model.dart';
 
-enum GamePhase { bidding, playing, roundOver, matchOver }
+enum GamePhase { shuffling, dealing, bidding, playing, roundOver, matchOver }
 
 class PlayedCard {
   final int playerIndex;
@@ -26,22 +26,66 @@ class CallBreakEngine extends ChangeNotifier {
   int currentRound = 1;
   int dealerIndex = 0;
   int currentTurnIndex = 0;
-  GamePhase phase = GamePhase.bidding;
+  GamePhase phase = GamePhase.shuffling;
 
   final List<PlayedCard> currentTrick = [];
   int? lastTrickWinner;
-  String statusBanner = 'Place your bid for Round 1';
+  int? sweepingToPlayer;
+  int? dealingTargetPlayer;
+  int cardsRemainingInDeck = 52;
+  String statusBanner = 'Shuffling deck...';
   String? activeEmote;
+
   bool _isBusy = false;
+  bool _isDisposed = false;
+  int _sessionToken = 0;
+  Timer? _turnTimer;
+  Timer? _trickTimer;
+  Timer? _sweepTimer;
+  Timer? _dealTimer;
+  Timer? _emoteTimer;
+
+  Set<PlayingCard> _cachedHumanValidCards = const {};
 
   CallBreakEngine() {
     startNewMatch();
   }
 
+  /// Cached O(1) lookup set of legal cards for the human player on their turn.
+  Set<PlayingCard> get humanValidCards => _cachedHumanValidCards;
+
+  void _cancelTimers() {
+    _turnTimer?.cancel();
+    _turnTimer = null;
+    _trickTimer?.cancel();
+    _trickTimer = null;
+    _sweepTimer?.cancel();
+    _sweepTimer = null;
+    _dealTimer?.cancel();
+    _dealTimer = null;
+  }
+
+  void _safeNotify() {
+    if (_isDisposed) return;
+    _refreshHumanValidCards();
+    notifyListeners();
+  }
+
+  void _refreshHumanValidCards() {
+    if (phase == GamePhase.playing && currentTurnIndex == 0 && !_isBusy) {
+      _cachedHumanValidCards = getValidCards(0).toSet();
+    } else {
+      _cachedHumanValidCards = const {};
+    }
+  }
+
   void triggerEmote(String emote) {
+    if (_isDisposed) return;
+    _emoteTimer?.cancel();
     activeEmote = emote;
     notifyListeners();
-    Future.delayed(const Duration(seconds: 2), () {
+    _emoteTimer = Timer(const Duration(seconds: 2), () {
+      if (_isDisposed) return;
       if (activeEmote == emote) {
         activeEmote = null;
         notifyListeners();
@@ -50,6 +94,8 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void startNewMatch() {
+    _sessionToken++;
+    _cancelTimers();
     currentRound = 1;
     dealerIndex = 0;
     for (final p in players) {
@@ -60,26 +106,75 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void _startRound() {
+    _sessionToken++;
+    final token = _sessionToken;
+    _cancelTimers();
     currentTrick.clear();
     lastTrickWinner = null;
-    phase = GamePhase.bidding;
+    sweepingToPlayer = null;
+    dealingTargetPlayer = null;
+    cardsRemainingInDeck = 52;
     _isBusy = false;
 
+    for (final p in players) {
+      p.hand = [];
+      p.bid = 0;
+      p.tricksWon = 0;
+    }
+
+    phase = GamePhase.shuffling;
+    statusBanner = 'Round $currentRound/$totalRounds — Shuffling deck...';
+    _safeNotify();
+
     final deck = _createShuffledDeck();
-    for (int i = 0; i < 4; i++) {
-      players[i].hand = deck.sublist(i * 13, (i + 1) * 13);
-      _sortHand(players[i].hand);
-      players[i].bid = 0;
-      players[i].tricksWon = 0;
-    }
 
-    currentTurnIndex = (dealerIndex + 1) % 4;
-    statusBanner = 'Round $currentRound/$totalRounds — Place your bid';
-    notifyListeners();
+    // Riffle-shuffle pause before dealing cards out one by one.
+    _dealTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (_isDisposed || token != _sessionToken) return;
+      _beginDealing(deck, token);
+    });
+  }
 
-    if (!players[currentTurnIndex].isHuman) {
-      _scheduleBotBid();
-    }
+  void _beginDealing(List<PlayingCard> deck, int token) {
+    phase = GamePhase.dealing;
+    statusBanner = 'Round $currentRound/$totalRounds — Dealing cards...';
+    int cardIndex = 0;
+    _safeNotify();
+
+    _dealTimer = Timer.periodic(const Duration(milliseconds: 38), (timer) {
+      if (_isDisposed || token != _sessionToken) {
+        timer.cancel();
+        return;
+      }
+
+      if (cardIndex >= deck.length) {
+        timer.cancel();
+        dealingTargetPlayer = null;
+        cardsRemainingInDeck = 0;
+        for (final p in players) {
+          _sortHand(p.hand);
+        }
+        phase = GamePhase.bidding;
+        currentTurnIndex = (dealerIndex + 1) % 4;
+        statusBanner = 'Round $currentRound/$totalRounds — Place your bid';
+        _safeNotify();
+
+        if (!players[currentTurnIndex].isHuman) {
+          _scheduleBotBid();
+        }
+        return;
+      }
+
+      final targetPlayer = (dealerIndex + 1 + cardIndex) % 4;
+      dealingTargetPlayer = targetPlayer;
+      players[targetPlayer].hand.add(deck[cardIndex]);
+      if (targetPlayer == 0) {
+        _sortHand(players[0].hand);
+      }
+      cardIndex++;
+      cardsRemainingInDeck = deck.length - cardIndex;
+      _safeNotify();
+    });
   }
 
   List<PlayingCard> _createShuffledDeck() {
@@ -108,7 +203,11 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void submitBid(int playerIndex, int bid) {
-    if (phase != GamePhase.bidding || playerIndex != currentTurnIndex) return;
+    if (_isDisposed ||
+        phase != GamePhase.bidding ||
+        playerIndex != currentTurnIndex) {
+      return;
+    }
     players[playerIndex].bid = bid.clamp(1, 8);
     statusBanner =
         '${players[playerIndex].name} bid ${players[playerIndex].bid}';
@@ -118,13 +217,13 @@ class CallBreakEngine extends ChangeNotifier {
       phase = GamePhase.playing;
       currentTurnIndex = (dealerIndex + 1) % 4;
       statusBanner = '${players[currentTurnIndex].name} leads the trick';
-      notifyListeners();
+      _safeNotify();
       if (!players[currentTurnIndex].isHuman) {
         _scheduleBotPlay();
       }
     } else {
       currentTurnIndex = (currentTurnIndex + 1) % 4;
-      notifyListeners();
+      _safeNotify();
       if (!players[currentTurnIndex].isHuman) {
         _scheduleBotBid();
       }
@@ -132,8 +231,12 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void _scheduleBotBid() {
-    Future.delayed(const Duration(milliseconds: 520), () {
-      if (phase != GamePhase.bidding) return;
+    final token = _sessionToken;
+    _turnTimer?.cancel();
+    _turnTimer = Timer(const Duration(milliseconds: 480), () {
+      if (_isDisposed || token != _sessionToken || phase != GamePhase.bidding) {
+        return;
+      }
       final bot = players[currentTurnIndex];
       submitBid(bot.index, _estimateBotBid(bot.hand));
     });
@@ -216,24 +319,25 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void playCard(int playerIndex, PlayingCard card) {
-    if (phase != GamePhase.playing ||
+    if (_isDisposed ||
+        phase != GamePhase.playing ||
         playerIndex != currentTurnIndex ||
         _isBusy) {
       return;
     }
-    final valid = getValidCards(playerIndex);
+    final valid =
+        playerIndex == 0 ? _cachedHumanValidCards : getValidCards(playerIndex);
     if (!valid.contains(card)) return;
 
     players[playerIndex].hand.remove(card);
     currentTrick.add(PlayedCard(playerIndex: playerIndex, card: card));
-    notifyListeners();
 
     if (currentTrick.length == 4) {
       _resolveTrick();
     } else {
       currentTurnIndex = (currentTurnIndex + 1) % 4;
       statusBanner = "${players[currentTurnIndex].name}'s turn";
-      notifyListeners();
+      _safeNotify();
       if (!players[currentTurnIndex].isHuman) {
         _scheduleBotPlay();
       }
@@ -241,8 +345,15 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void _scheduleBotPlay() {
-    Future.delayed(const Duration(milliseconds: 620), () {
-      if (phase != GamePhase.playing || _isBusy) return;
+    final token = _sessionToken;
+    _turnTimer?.cancel();
+    _turnTimer = Timer(const Duration(milliseconds: 520), () {
+      if (_isDisposed ||
+          token != _sessionToken ||
+          phase != GamePhase.playing ||
+          _isBusy) {
+        return;
+      }
       final botIndex = currentTurnIndex;
       final valid = getValidCards(botIndex);
       if (valid.isEmpty) return;
@@ -270,14 +381,26 @@ class CallBreakEngine extends ChangeNotifier {
 
   void _resolveTrick() {
     _isBusy = true;
+    final token = _sessionToken;
     final winner = _currentWinningPlay().playerIndex;
     lastTrickWinner = winner;
     players[winner].tricksWon++;
     statusBanner = '${players[winner].name} won the trick!';
-    notifyListeners();
+    _safeNotify();
 
-    Future.delayed(const Duration(milliseconds: 1050), () {
+    // Pause briefly so players see all 4 cards, then sweep them to the winner.
+    _sweepTimer?.cancel();
+    _sweepTimer = Timer(const Duration(milliseconds: 620), () {
+      if (_isDisposed || token != _sessionToken) return;
+      sweepingToPlayer = winner;
+      _safeNotify();
+    });
+
+    _trickTimer?.cancel();
+    _trickTimer = Timer(const Duration(milliseconds: 1020), () {
+      if (_isDisposed || token != _sessionToken) return;
       currentTrick.clear();
+      sweepingToPlayer = null;
       _isBusy = false;
 
       if (players.first.hand.isEmpty) {
@@ -285,7 +408,7 @@ class CallBreakEngine extends ChangeNotifier {
       } else {
         currentTurnIndex = winner;
         statusBanner = '${players[winner].name} leads next trick';
-        notifyListeners();
+        _safeNotify();
         if (!players[currentTurnIndex].isHuman) {
           _scheduleBotPlay();
         }
@@ -315,13 +438,21 @@ class CallBreakEngine extends ChangeNotifier {
       phase = GamePhase.roundOver;
       statusBanner = 'Round $currentRound Complete!';
     }
-    notifyListeners();
+    _safeNotify();
   }
 
   void nextRound() {
-    if (phase != GamePhase.roundOver) return;
+    if (_isDisposed || phase != GamePhase.roundOver) return;
     currentRound++;
     dealerIndex = (dealerIndex + 1) % 4;
     _startRound();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    _cancelTimers();
+    _emoteTimer?.cancel();
+    super.dispose();
   }
 }
