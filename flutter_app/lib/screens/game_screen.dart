@@ -6,6 +6,13 @@ import '../widgets/card_back_widget.dart';
 import '../widgets/player_badge.dart';
 import '../widgets/playing_card_widget.dart';
 
+class _FlyingDealCard {
+  final int id;
+  final int targetPlayer;
+
+  const _FlyingDealCard({required this.id, required this.targetPlayer});
+}
+
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key});
 
@@ -17,6 +24,9 @@ class _GameScreenState extends State<GameScreen>
     with SingleTickerProviderStateMixin {
   final CallBreakEngine engine = CallBreakEngine();
   late final AnimationController _shuffleController;
+  final List<_FlyingDealCard> _flyingDealCards = [];
+  int _lastDeckCount = 52;
+  int _dealSeq = 0;
   bool _forceLandscape = false;
 
   @override
@@ -24,20 +34,39 @@ class _GameScreenState extends State<GameScreen>
     super.initState();
     _shuffleController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 540),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 1380),
+    )..forward();
     engine.addListener(_onStateChanged);
   }
 
   void _onStateChanged() {
     if (!mounted) return;
+
     if (engine.phase == GamePhase.shuffling) {
-      if (!_shuffleController.isAnimating) {
-        _shuffleController.repeat(reverse: true);
+      _flyingDealCards.clear();
+      _lastDeckCount = 52;
+      if (!_shuffleController.isAnimating && _shuffleController.value != 0) {
+        _shuffleController.forward(from: 0);
+      } else if (!_shuffleController.isAnimating) {
+        _shuffleController.forward(from: 0);
       }
     } else if (_shuffleController.isAnimating) {
       _shuffleController.stop();
     }
+
+    if (engine.phase == GamePhase.dealing &&
+        engine.cardsRemainingInDeck < _lastDeckCount &&
+        engine.dealingTargetPlayer != null) {
+      _lastDeckCount = engine.cardsRemainingInDeck;
+      final id = ++_dealSeq;
+      _flyingDealCards.add(
+        _FlyingDealCard(id: id, targetPlayer: engine.dealingTargetPlayer!),
+      );
+    } else if (engine.phase != GamePhase.dealing &&
+        _flyingDealCards.isNotEmpty) {
+      _flyingDealCards.clear();
+    }
+
     setState(() {});
   }
 
@@ -356,15 +385,19 @@ class _GameScreenState extends State<GameScreen>
         const SizedBox(height: 4),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Text(
-            engine.statusBanner,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white70,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 200),
+            child: Text(
+              engine.statusBanner,
+              key: ValueKey(engine.statusBanner),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ),
@@ -556,14 +589,18 @@ class _GameScreenState extends State<GameScreen>
               ),
               if (engine.activeEmote != null)
                 Text(engine.activeEmote!, style: const TextStyle(fontSize: 28)),
-              Text(
-                engine.statusBanner,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFFFFE082),
-                  fontSize: 11.5,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Text(
+                  engine.statusBanner,
+                  key: ValueKey(engine.statusBanner),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Color(0xFFFFE082),
+                    fontSize: 11.5,
+                  ),
                 ),
               ),
               SizedBox(
@@ -606,14 +643,18 @@ class _GameScreenState extends State<GameScreen>
 
     if (vertical) {
       final totalH = cardH + (visibleCount - 1) * step;
-      return SizedBox(
+      return AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
         width: cardW + 4,
         height: totalH,
         child: Stack(
           alignment: Alignment.center,
           children: [
             for (int i = 0; i < visibleCount; i++)
-              Positioned(
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
                 top: i * step,
                 child: CardBackWidget(width: cardW, height: cardH),
               ),
@@ -623,14 +664,18 @@ class _GameScreenState extends State<GameScreen>
     }
 
     final totalW = cardW + (visibleCount - 1) * step;
-    return SizedBox(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
       width: totalW,
       height: cardH + 2,
       child: Stack(
         alignment: Alignment.center,
         children: [
           for (int i = 0; i < visibleCount; i++)
-            Positioned(
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
               left: i * step,
               child: CardBackWidget(width: cardW, height: cardH),
             ),
@@ -673,15 +718,15 @@ class _GameScreenState extends State<GameScreen>
                   ),
                 ),
 
-                // 1) Riffle-shuffle animation before every round
+                // 1) Fluid multi-card riffle shuffle animation
                 if (engine.phase == GamePhase.shuffling)
                   _buildShuffleDeckAnimation(cardW, cardH),
 
-                // 2) Card-by-card dealing animation from center deck
+                // 2) Overlapping silky 60fps dealing stream
                 if (engine.phase == GamePhase.dealing)
                   _buildDealingDeckAnimation(cardW, cardH, offset),
 
-                // 3) Played trick cards with flight-in and winner sweep
+                // 3) Played trick cards with smooth entry + winner sweep
                 for (final played in engine.currentTrick)
                   _buildAnimatedTrickCard(
                     played: played,
@@ -697,75 +742,135 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  /// Real-life 3-phase riffle shuffle:
+  /// 1) Cut & split deck into two halves (0.00 - 0.28)
+  /// 2) Riffle-interleave cards alternately into center (0.28 - 0.74)
+  /// 3) Bridge & square up into a neat deck ready to deal (0.74 - 1.00)
   Widget _buildShuffleDeckAnimation(double cardW, double cardH) {
     return AnimatedBuilder(
       animation: _shuffleController,
       builder: (context, _) {
-        final t = Curves.easeInOut.transform(_shuffleController.value);
-        final split = t * (cardW * 0.65);
-        final tilt = t * 0.14;
+        final t = _shuffleController.value;
+        const cardCount = 10;
+        final maxSplit = cardW * 0.78;
+
         return Stack(
           alignment: Alignment.center,
+          clipBehavior: Clip.none,
           children: [
-            Transform.translate(
-              offset: Offset(-split, -t * 4),
-              child: Transform.rotate(
-                angle: -tilt,
-                child:
-                    CardBackWidget(width: cardW * 0.85, height: cardH * 0.85),
+            for (int i = 0; i < cardCount; i++)
+              Builder(
+                builder: (context) {
+                  final isLeft = i.isEven;
+                  final side = isLeft ? -1.0 : 1.0;
+                  double dx = 0;
+                  double dy = -i * 1.0;
+                  double angle = 0;
+
+                  if (t < 0.28) {
+                    // Phase 1: Cut & split into two clean halves
+                    final p = Curves.easeOutCubic.transform(t / 0.28);
+                    dx = side * maxSplit * p;
+                    angle = side * 0.11 * p;
+                  } else if (t < 0.74) {
+                    // Phase 2: Staggered riffle interleave into center
+                    final start = 0.28 + (i / cardCount) * 0.24;
+                    final local = ((t - start) / 0.22).clamp(0.0, 1.0);
+                    final p = Curves.easeInOutCubic.transform(local);
+                    dx = side * maxSplit * (1.0 - p);
+                    // Slight bridge arc upward as each card interleaves
+                    final arc = math.sin(p * math.pi) * 10.0;
+                    dy = -i * 1.0 - arc;
+                    angle = side * 0.11 * (1.0 - p);
+                  } else {
+                    // Phase 3: Square up neatly into the dealing stack
+                    final p = Curves.easeOutCubic.transform(
+                      ((t - 0.74) / 0.26).clamp(0.0, 1.0),
+                    );
+                    final settle = math.sin(p * math.pi) * 2.5;
+                    dy = -i * (1.0 - 0.55 * p) - settle;
+                  }
+
+                  return Transform.translate(
+                    offset: Offset(dx, dy),
+                    child: Transform.rotate(
+                      angle: angle,
+                      child: CardBackWidget(
+                        width: cardW * 0.82,
+                        height: cardH * 0.82,
+                      ),
+                    ),
+                  );
+                },
               ),
-            ),
-            Transform.translate(
-              offset: Offset(split, t * 4),
-              child: Transform.rotate(
-                angle: tilt,
-                child:
-                    CardBackWidget(width: cardW * 0.85, height: cardH * 0.85),
-              ),
-            ),
-            Transform.translate(
-              offset: Offset(0, -split * 0.12),
-              child: CardBackWidget(width: cardW * 0.85, height: cardH * 0.85),
-            ),
           ],
         );
       },
     );
   }
 
+  /// Continuous overlapping stream of cards arcing along quadratic Bézier paths.
   Widget _buildDealingDeckAnimation(
     double cardW,
     double cardH,
     double offset,
   ) {
-    final target = engine.dealingTargetPlayer ?? 0;
-    final targetOffset = _trickOffset(target, offset * 1.55);
-
     return Stack(
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
-        if (engine.cardsRemainingInDeck > 1)
+        // Remaining center deck stack
+        for (int s = 0; s < math.min(4, engine.cardsRemainingInDeck); s++)
           Transform.translate(
-            offset: const Offset(-2, 2),
+            offset: Offset(-s * 1.1, -s * 1.1),
             child: CardBackWidget(width: cardW * 0.8, height: cardH * 0.8),
           ),
-        if (engine.cardsRemainingInDeck > 0)
-          CardBackWidget(width: cardW * 0.8, height: cardH * 0.8),
-        TweenAnimationBuilder<Offset>(
-          key: ValueKey('deal_${engine.cardsRemainingInDeck}_$target'),
-          tween: Tween(begin: Offset.zero, end: targetOffset),
-          duration: const Duration(milliseconds: 110),
-          curve: Curves.easeOut,
-          builder: (context, pos, child) {
-            return Transform.translate(offset: pos, child: child);
-          },
-          child: CardBackWidget(width: cardW * 0.74, height: cardH * 0.74),
-        ),
+
+        // Overlapping flying cards along smooth curved arcs; removed only onEnd
+        for (final flying in _flyingDealCards)
+          TweenAnimationBuilder<double>(
+            key: ValueKey('fly_${flying.id}'),
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 280),
+            curve: Curves.easeOutCubic,
+            onEnd: () {
+              if (!mounted) return;
+              _flyingDealCards.removeWhere((c) => c.id == flying.id);
+            },
+            builder: (context, t, child) {
+              final target = _trickOffset(flying.targetPlayer, offset * 2.15);
+              // Perpendicular control point for a natural wrist-flick arc
+              final control = Offset(
+                target.dx * 0.5 - target.dy * 0.22,
+                target.dy * 0.5 + target.dx * 0.22,
+              );
+              final u = 1.0 - t;
+              final pos = Offset(
+                2 * u * t * control.dx + t * t * target.dx,
+                2 * u * t * control.dy + t * t * target.dy,
+              );
+              final scale = 0.80 + 0.20 * t;
+              final spin =
+                  (1.0 - t) * (flying.targetPlayer.isEven ? 0.30 : -0.30);
+              final opacity = t > 0.84 ? (1.0 - t) / 0.16 : 1.0;
+              return Opacity(
+                opacity: opacity.clamp(0.0, 1.0),
+                child: Transform.translate(
+                  offset: pos,
+                  child: Transform.rotate(
+                    angle: spin,
+                    child: Transform.scale(scale: scale, child: child),
+                  ),
+                ),
+              );
+            },
+            child: CardBackWidget(width: cardW * 0.74, height: cardH * 0.74),
+          ),
       ],
     );
   }
 
+  /// Smooth, non-conflicting entry flight and winner sweep for played cards.
   Widget _buildAnimatedTrickCard({
     required PlayedCard played,
     required double cardW,
@@ -774,39 +879,62 @@ class _GameScreenState extends State<GameScreen>
   }) {
     final isSweeping = engine.sweepingToPlayer != null;
     final restOffset = _trickOffset(played.playerIndex, offset);
-    final startOffset = _trickOffset(played.playerIndex, offset * 2.1);
-    final sweepOffset = isSweeping
-        ? _trickOffset(engine.sweepingToPlayer!, offset * 2.4)
+    final startOffset = _trickOffset(played.playerIndex, offset * 2.3);
+    final sweepTarget = isSweeping
+        ? _trickOffset(engine.sweepingToPlayer!, offset * 2.6)
         : restOffset;
-    final subtleAngle = (played.playerIndex - 1.5) * 0.04;
+    final subtleAngle = (played.playerIndex - 1.5) * 0.05;
 
-    return TweenAnimationBuilder<Offset>(
+    final cardWidget = PlayingCardWidget(
+      card: played.card,
+      width: cardW,
+      height: cardH,
+      isPlayable: true,
+    );
+
+    if (isSweeping) {
+      return TweenAnimationBuilder<double>(
+        key: ValueKey(
+          'sweep_${engine.currentRound}_${played.playerIndex}_${played.card.id}',
+        ),
+        tween: Tween(begin: 0.0, end: 1.0),
+        duration: const Duration(milliseconds: 360),
+        curve: Curves.easeInOutCubic,
+        builder: (context, t, child) {
+          final pos = Offset.lerp(restOffset, sweepTarget, t)!;
+          final scale = 1.0 - 0.25 * t;
+          return Opacity(
+            opacity: (1.0 - t).clamp(0.0, 1.0),
+            child: Transform.translate(
+              offset: pos,
+              child: Transform.scale(scale: scale, child: child),
+            ),
+          );
+        },
+        child: cardWidget,
+      );
+    }
+
+    return TweenAnimationBuilder<double>(
       key: ValueKey(
-        'trick_${engine.currentRound}_${played.playerIndex}_${played.card.id}',
+        'play_${engine.currentRound}_${played.playerIndex}_${played.card.id}',
       ),
-      tween: Tween(begin: startOffset, end: restOffset),
-      duration: const Duration(milliseconds: 220),
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 280),
       curve: Curves.easeOutCubic,
-      builder: (context, entryOffset, child) {
-        final target = isSweeping ? sweepOffset : entryOffset;
-        return AnimatedContainer(
-          duration: Duration(milliseconds: isSweeping ? 320 : 120),
-          curve: Curves.easeInCubic,
-          transform: Matrix4.translationValues(target.dx, target.dy, 0)
-            ..rotateZ(subtleAngle),
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 280),
-            opacity: isSweeping ? 0.0 : 1.0,
-            child: child,
+      builder: (context, t, child) {
+        final pos = Offset.lerp(startOffset, restOffset, t)!;
+        final scale = 0.84 + 0.16 * t;
+        final angle = subtleAngle * t + (1.0 - t) * 0.18;
+        return Transform.translate(
+          offset: pos,
+          child: Transform.rotate(
+            angle: angle,
+            child: Transform.scale(scale: scale, child: child),
           ),
         );
       },
-      child: PlayingCardWidget(
-        card: played.card,
-        width: cardW,
-        height: cardH,
-        isPlayable: true,
-      ),
+      child: cardWidget,
     );
   }
 
@@ -824,9 +952,13 @@ class _GameScreenState extends State<GameScreen>
   }
 
   Widget _buildPhaseActionBar({bool compact = false}) {
+    Widget content = const SizedBox.shrink(key: ValueKey('phase_empty'));
+
     if (engine.phase == GamePhase.bidding && engine.currentTurnIndex == 0) {
       final btnSize = compact ? 32.0 : 36.0;
-      return Container(
+      final recommendedBid = engine.recommendedHumanBid;
+      content = Container(
+        key: const ValueKey('phase_bidding'),
         margin: EdgeInsets.symmetric(vertical: compact ? 3 : 5, horizontal: 10),
         padding: EdgeInsets.symmetric(
           horizontal: compact ? 10 : 12,
@@ -843,14 +975,29 @@ class _GameScreenState extends State<GameScreen>
           spacing: 5,
           runSpacing: 5,
           children: [
-            Text(
-              'Your Bid:',
-              style: TextStyle(
-                color: const Color(0xFFFFD54F),
-                fontWeight: FontWeight.bold,
-                fontSize: compact ? 12 : 13,
-              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your Bid:',
+                  style: TextStyle(
+                    color: const Color(0xFFFFD54F),
+                    fontWeight: FontWeight.bold,
+                    fontSize: compact ? 12 : 13,
+                  ),
+                ),
+                Text(
+                  'Suggested: $recommendedBid',
+                  style: TextStyle(
+                    color: const Color(0xFFA7E8C2),
+                    fontWeight: FontWeight.w600,
+                    fontSize: compact ? 9.5 : 10.5,
+                  ),
+                ),
+              ],
             ),
+            const SizedBox(width: 2),
             for (int b = 1; b <= 8; b++)
               SizedBox(
                 width: btnSize,
@@ -858,8 +1005,14 @@ class _GameScreenState extends State<GameScreen>
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
                     padding: EdgeInsets.zero,
-                    backgroundColor: const Color(0xFF1B5E43),
-                    foregroundColor: Colors.white,
+                    backgroundColor: b == recommendedBid
+                        ? const Color(0xFFD4AF37)
+                        : const Color(0xFF1B5E43),
+                    foregroundColor:
+                        b == recommendedBid ? Colors.black : Colors.white,
+                    side: b == recommendedBid
+                        ? const BorderSide(color: Color(0xFFFFF3C4), width: 1.4)
+                        : BorderSide.none,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(9),
                     ),
@@ -877,12 +1030,11 @@ class _GameScreenState extends State<GameScreen>
           ],
         ),
       );
-    }
-
-    if (engine.phase == GamePhase.roundOver ||
+    } else if (engine.phase == GamePhase.roundOver ||
         engine.phase == GamePhase.matchOver) {
       final isMatchOver = engine.phase == GamePhase.matchOver;
-      return Padding(
+      content = Padding(
+        key: ValueKey('phase_over_$isMatchOver'),
         padding: EdgeInsets.symmetric(vertical: compact ? 4 : 6),
         child: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
@@ -908,10 +1060,31 @@ class _GameScreenState extends State<GameScreen>
       );
     }
 
-    return const SizedBox.shrink();
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOutCubic,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 240),
+        switchInCurve: Curves.easeOutCubic,
+        switchOutCurve: Curves.easeInCubic,
+        transitionBuilder: (child, animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.18),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          );
+        },
+        child: content,
+      ),
+    );
   }
 
-  /// Realistic curved fan hand for the human player.
+  /// Realistic curved fan hand with springy lift and smooth spacing.
   Widget _buildHumanHand({
     required bool isLandscape,
     required Size screenSize,
@@ -927,7 +1100,7 @@ class _GameScreenState extends State<GameScreen>
     final isMyTurn =
         engine.phase == GamePhase.playing && engine.currentTurnIndex == 0;
     final validCards = engine.humanValidCards;
-    final lift = isLandscape ? 8.0 : 12.0;
+    final lift = isLandscape ? 9.0 : 14.0;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -939,11 +1112,11 @@ class _GameScreenState extends State<GameScreen>
         final mid = (hand.length - 1) / 2.0;
 
         return SizedBox(
-          height: cardH + lift + 10,
+          height: cardH + lift + 12,
           child: Center(
             child: SizedBox(
               width: totalWidth,
-              height: cardH + lift + 10,
+              height: cardH + lift + 12,
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
@@ -959,21 +1132,27 @@ class _GameScreenState extends State<GameScreen>
                             isMyTurn && validCards.contains(hand[i]);
 
                         return AnimatedPositioned(
-                          duration: const Duration(milliseconds: 170),
-                          curve: Curves.easeOut,
+                          key: ValueKey('hand_${hand[i].id}'),
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
                           left: i * overlap,
                           top: (isPlayableCard ? 0 : lift) + archDrop,
-                          child: Transform.rotate(
-                            angle: angle,
-                            alignment: Alignment.bottomCenter,
-                            child: PlayingCardWidget(
-                              card: hand[i],
-                              width: cardW,
-                              height: cardH,
-                              isPlayable: !isMyTurn || isPlayableCard,
-                              onTap: isPlayableCard
-                                  ? () => engine.playCard(0, hand[i])
-                                  : null,
+                          child: AnimatedScale(
+                            duration: const Duration(milliseconds: 200),
+                            curve: Curves.easeOutCubic,
+                            scale: isPlayableCard ? 1.04 : 1.0,
+                            child: Transform.rotate(
+                              angle: angle,
+                              alignment: Alignment.bottomCenter,
+                              child: PlayingCardWidget(
+                                card: hand[i],
+                                width: cardW,
+                                height: cardH,
+                                isPlayable: !isMyTurn || isPlayableCard,
+                                onTap: isPlayableCard
+                                    ? () => engine.playCard(0, hand[i])
+                                    : null,
+                              ),
                             ),
                           ),
                         );

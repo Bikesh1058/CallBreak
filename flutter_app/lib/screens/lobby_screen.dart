@@ -6,7 +6,24 @@ class LobbyScreen extends StatelessWidget {
 
   void _openTable(BuildContext context) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const GameScreen()),
+      PageRouteBuilder(
+        transitionDuration: const Duration(milliseconds: 340),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
+        pageBuilder: (_, __, ___) => const GameScreen(),
+        transitionsBuilder: (_, animation, __, child) {
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: ScaleTransition(
+              scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      ),
     );
   }
 

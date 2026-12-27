@@ -29,6 +29,8 @@ class CallBreakEngine extends ChangeNotifier {
   GamePhase phase = GamePhase.shuffling;
 
   final List<PlayedCard> currentTrick = [];
+  final Set<PlayingCard> _playedCardsThisRound = {};
+  final List<Set<Suit>> _voidSuitsByPlayer = List.generate(4, (_) => <Suit>{});
   int? lastTrickWinner;
   int? sweepingToPlayer;
   int? dealingTargetPlayer;
@@ -53,6 +55,12 @@ class CallBreakEngine extends ChangeNotifier {
 
   /// Cached O(1) lookup set of legal cards for the human player on their turn.
   Set<PlayingCard> get humanValidCards => _cachedHumanValidCards;
+
+  /// Smart bid recommendation for the human player based on their current hand.
+  int get recommendedHumanBid {
+    if (players[0].hand.isEmpty) return 1;
+    return _estimateBotBid(players[0].hand);
+  }
 
   void _cancelTimers() {
     _turnTimer?.cancel();
@@ -110,6 +118,10 @@ class CallBreakEngine extends ChangeNotifier {
     final token = _sessionToken;
     _cancelTimers();
     currentTrick.clear();
+    _playedCardsThisRound.clear();
+    for (final s in _voidSuitsByPlayer) {
+      s.clear();
+    }
     lastTrickWinner = null;
     sweepingToPlayer = null;
     dealingTargetPlayer = null;
@@ -128,8 +140,9 @@ class CallBreakEngine extends ChangeNotifier {
 
     final deck = _createShuffledDeck();
 
-    // Riffle-shuffle pause before dealing cards out one by one.
-    _dealTimer = Timer(const Duration(milliseconds: 1100), () {
+    // Choreographed 3-phase riffle shuffle (cut -> interleave -> square up)
+    // before dealing cards out one by one.
+    _dealTimer = Timer(const Duration(milliseconds: 1400), () {
       if (_isDisposed || token != _sessionToken) return;
       _beginDealing(deck, token);
     });
@@ -141,7 +154,7 @@ class CallBreakEngine extends ChangeNotifier {
     int cardIndex = 0;
     _safeNotify();
 
-    _dealTimer = Timer.periodic(const Duration(milliseconds: 38), (timer) {
+    _dealTimer = Timer.periodic(const Duration(milliseconds: 52), (timer) {
       if (_isDisposed || token != _sessionToken) {
         timer.cancel();
         return;
@@ -243,28 +256,59 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   int _estimateBotBid(List<PlayingCard> hand) {
-    double strength = 0;
-    int spades = 0;
+    double tricks = 0.0;
+    final bySuit = <Suit, List<PlayingCard>>{
+      for (final s in Suit.values) s: [],
+    };
     for (final c in hand) {
-      if (c.suit == Suit.spades) {
-        spades++;
-        if (c.rank >= 13) {
-          strength += 1.0;
-        } else if (c.rank >= 11) {
-          strength += 0.7;
-        } else {
-          strength += 0.35;
-        }
-      } else {
-        if (c.rank == 14) {
-          strength += 0.9;
-        } else if (c.rank == 13) {
-          strength += 0.55;
-        }
+      bySuit[c.suit]!.add(c);
+    }
+
+    final spades = bySuit[Suit.spades]!;
+    final spadeRanks = spades.map((c) => c.rank).toSet();
+    if (spadeRanks.contains(14)) tricks += 1.0;
+    if (spadeRanks.contains(13)) {
+      tricks += spades.length >= 2 ? 0.95 : 0.55;
+    }
+    if (spadeRanks.contains(12)) {
+      tricks += spades.length >= 3 ? 0.8 : 0.35;
+    }
+    if (spadeRanks.contains(11) && spades.length >= 4) {
+      tricks += 0.6;
+    }
+    // Extra length in spades yields late-round trump tricks.
+    if (spades.length >= 4) {
+      tricks += (spades.length - 3) * 0.65;
+    }
+
+    for (final suit in Suit.values) {
+      if (suit == Suit.spades) continue;
+      final cards = bySuit[suit]!;
+      final ranks = cards.map((c) => c.rank).toSet();
+      if (ranks.contains(14)) {
+        // Side-suit Ace is safer if the suit isn't too long (less chance of being trumped).
+        tricks += cards.length <= 4 ? 0.92 : 0.7;
+      }
+      if (ranks.contains(13) && cards.length >= 2 && cards.length <= 4) {
+        tricks += ranks.contains(14) ? 0.82 : 0.55;
+      }
+      if (ranks.contains(12) &&
+          ranks.contains(14) &&
+          ranks.contains(13) &&
+          cards.length <= 4) {
+        tricks += 0.5;
+      }
+      // Voids or singletons let a player trump opponents' high cards if holding spades.
+      if (cards.isEmpty && spades.length >= 2) {
+        tricks += 0.65;
+      } else if (cards.length == 1 &&
+          !ranks.contains(14) &&
+          spades.length >= 3) {
+        tricks += 0.35;
       }
     }
-    if (spades >= 5) strength += 0.6;
-    return strength.round().clamp(1, 7);
+
+    return tricks.round().clamp(1, 8);
   }
 
   List<PlayingCard> getValidCards(int playerIndex) {
@@ -329,7 +373,15 @@ class CallBreakEngine extends ChangeNotifier {
         playerIndex == 0 ? _cachedHumanValidCards : getValidCards(playerIndex);
     if (!valid.contains(card)) return;
 
+    if (currentTrick.isNotEmpty) {
+      final ledSuit = currentTrick.first.card.suit;
+      if (card.suit != ledSuit) {
+        _voidSuitsByPlayer[playerIndex].add(ledSuit);
+      }
+    }
+
     players[playerIndex].hand.remove(card);
+    _playedCardsThisRound.add(card);
     currentTrick.add(PlayedCard(playerIndex: playerIndex, card: card));
 
     if (currentTrick.length == 4) {
@@ -342,6 +394,146 @@ class CallBreakEngine extends ChangeNotifier {
         _scheduleBotPlay();
       }
     }
+  }
+
+  /// Returns true if no unseen card of the same suit outranks [card].
+  bool _isBossCard(PlayingCard card, List<PlayingCard> myHand) {
+    for (int r = card.rank + 1; r <= 14; r++) {
+      final higher = PlayingCard(suit: card.suit, rank: r);
+      if (!_playedCardsThisRound.contains(higher) && !myHand.contains(higher)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// Counts how many opponents are not yet known to be void in [suit].
+  bool _anyOpponentVoidIn(int botIndex, Suit suit) {
+    for (int i = 0; i < 4; i++) {
+      if (i == botIndex) continue;
+      if (_voidSuitsByPlayer[i].contains(suit)) return true;
+    }
+    return false;
+  }
+
+  PlayingCard _chooseBotLead(int botIndex, List<PlayingCard> valid) {
+    final bot = players[botIndex];
+    final needsTricks = bot.tricksWon < bot.bid;
+    final nonSpades = valid.where((c) => c.suit != Suit.spades).toList();
+    final spades = valid.where((c) => c.suit == Suit.spades).toList();
+
+    if (needsTricks) {
+      // 1) Cash an uncontested boss non-spade card when opponents aren't void.
+      final safeBosses = nonSpades
+          .where(
+            (c) =>
+                _isBossCard(c, valid) && !_anyOpponentVoidIn(botIndex, c.suit),
+          )
+          .toList();
+      if (safeBosses.isNotEmpty) {
+        safeBosses.sort((a, b) => b.rank.compareTo(a.rank));
+        return safeBosses.first;
+      }
+
+      // 2) If holding strong/long spades, draw opponents' trumps with a boss spade.
+      final bossSpades = spades.where((c) => _isBossCard(c, valid)).toList();
+      if (bossSpades.isNotEmpty && spades.length >= 3) {
+        bossSpades.sort((a, b) => b.rank.compareTo(a.rank));
+        return bossSpades.first;
+      }
+
+      // 3) Bait / trap: lead a singleton or low card from a short side suit
+      // to establish a trump void for the next time that suit is led.
+      if (nonSpades.isNotEmpty && spades.isNotEmpty) {
+        final counts = <Suit, int>{};
+        for (final c in nonSpades) {
+          counts[c.suit] = (counts[c.suit] ?? 0) + 1;
+        }
+        final trapCandidates = nonSpades.where((c) => c.rank <= 11).toList();
+        if (trapCandidates.isNotEmpty) {
+          trapCandidates.sort((a, b) {
+            final lenCmp = counts[a.suit]!.compareTo(counts[b.suit]!);
+            if (lenCmp != 0) return lenCmp;
+            return a.rank.compareTo(b.rank);
+          });
+          return trapCandidates.first;
+        }
+      }
+    } else {
+      // Bid already met: duck with a safe low non-spade to avoid wasting trumps
+      // or taking unnecessary overtricks.
+      if (nonSpades.isNotEmpty) {
+        nonSpades.sort((a, b) => a.rank.compareTo(b.rank));
+        return nonSpades.first;
+      }
+    }
+
+    // Fallback: lead lowest card (prefer non-spades).
+    final pool = nonSpades.isNotEmpty ? nonSpades : valid;
+    pool.sort((a, b) => a.rank.compareTo(b.rank));
+    return pool.first;
+  }
+
+  PlayingCard _chooseBotFollow(int botIndex, List<PlayingCard> valid) {
+    final bot = players[botIndex];
+    final needsTricks = bot.tricksWon < bot.bid;
+    final best = _currentWinningPlay();
+    final ledSuit = currentTrick.first.card.suit;
+    final isLastToPlay = currentTrick.length == 3;
+
+    final winningCards =
+        valid.where((c) => _beats(c, best.card, ledSuit)).toList();
+    final losingCards =
+        valid.where((c) => !_beats(c, best.card, ledSuit)).toList();
+
+    if (winningCards.isNotEmpty) {
+      winningCards.sort((a, b) => a.rank.compareTo(b.rank));
+
+      // If bid is already met and we have a legal losing card, duck strategically.
+      if (!needsTricks && losingCards.isNotEmpty) {
+        losingCards.sort((a, b) => b.rank.compareTo(a.rank));
+        return losingCards.first;
+      }
+
+      // 4th seat (last to play): always win as cheaply as possible.
+      if (isLastToPlay) {
+        return winningCards.first;
+      }
+
+      // 2nd/3rd seat: if we hold a boss card in the led suit, play it to secure
+      // the trick; otherwise play the cheapest winning card to pressure next seats.
+      final bossWinners =
+          winningCards.where((c) => _isBossCard(c, bot.hand)).toList();
+      if (bossWinners.isNotEmpty && bossWinners.first.suit != Suit.spades) {
+        return bossWinners.first;
+      }
+      return winningCards.first;
+    }
+
+    // Cannot win the trick: discard smartly.
+    // Prefer shedding a low card from a short non-spade suit to create a void.
+    final nonSpades = valid.where((c) => c.suit != Suit.spades).toList();
+    if (nonSpades.isNotEmpty) {
+      final counts = <Suit, int>{};
+      for (final c in bot.hand) {
+        if (c.suit != Suit.spades) {
+          counts[c.suit] = (counts[c.suit] ?? 0) + 1;
+        }
+      }
+      nonSpades.sort((a, b) {
+        // Don't throw away a boss Ace/King if avoidable.
+        final aBoss = _isBossCard(a, bot.hand) ? 1 : 0;
+        final bBoss = _isBossCard(b, bot.hand) ? 1 : 0;
+        if (aBoss != bBoss) return aBoss.compareTo(bBoss);
+        final lenCmp = (counts[a.suit] ?? 9).compareTo(counts[b.suit] ?? 9);
+        if (lenCmp != 0) return lenCmp;
+        return a.rank.compareTo(b.rank);
+      });
+      return nonSpades.first;
+    }
+
+    valid.sort((a, b) => a.rank.compareTo(b.rank));
+    return valid.first;
   }
 
   void _scheduleBotPlay() {
@@ -358,23 +550,9 @@ class CallBreakEngine extends ChangeNotifier {
       final valid = getValidCards(botIndex);
       if (valid.isEmpty) return;
 
-      PlayingCard choice;
-      if (currentTrick.isEmpty) {
-        valid.sort((a, b) => b.rank.compareTo(a.rank));
-        choice = valid.first;
-      } else {
-        final best = _currentWinningPlay();
-        final ledSuit = currentTrick.first.card.suit;
-        final winningCards =
-            valid.where((c) => _beats(c, best.card, ledSuit)).toList();
-        if (winningCards.isNotEmpty) {
-          winningCards.sort((a, b) => a.rank.compareTo(b.rank));
-          choice = winningCards.first;
-        } else {
-          valid.sort((a, b) => a.rank.compareTo(b.rank));
-          choice = valid.first;
-        }
-      }
+      final choice = currentTrick.isEmpty
+          ? _chooseBotLead(botIndex, valid)
+          : _chooseBotFollow(botIndex, valid);
       playCard(botIndex, choice);
     });
   }
