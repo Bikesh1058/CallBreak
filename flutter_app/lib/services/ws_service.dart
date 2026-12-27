@@ -13,7 +13,8 @@ class MultiplayerService extends ChangeNotifier {
     try {
       status = 'Connecting...';
       notifyListeners();
-      _socket = await WebSocket.connect(wsUrl).timeout(const Duration(seconds: 5));
+      _socket =
+          await WebSocket.connect(wsUrl).timeout(const Duration(seconds: 5));
       isConnected = true;
       status = 'Connected';
       notifyListeners();

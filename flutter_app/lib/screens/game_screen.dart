@@ -90,7 +90,8 @@ class _GameScreenState extends State<GameScreen> {
         ),
         title: const Text(
           'Live Scoreboard',
-          style: TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold),
+          style:
+              TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold),
         ),
         content: SizedBox(
           width: 320,
@@ -102,14 +103,18 @@ class _GameScreenState extends State<GameScreen> {
                 children: [
                   const Padding(
                     padding: EdgeInsets.all(8),
-                    child: Text('Rd', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                    child: Text('Rd',
+                        style: TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.bold)),
                   ),
                   ...engine.players.map((p) => Padding(
                         padding: const EdgeInsets.all(8),
                         child: Text(
                           p.name,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.bold),
                         ),
                       )),
                 ],
@@ -119,7 +124,8 @@ class _GameScreenState extends State<GameScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.all(8),
-                      child: Text('${r + 1}', style: const TextStyle(color: Colors.white70)),
+                      child: Text('${r + 1}',
+                          style: const TextStyle(color: Colors.white70)),
                     ),
                     ...engine.players.map((p) => Padding(
                           padding: const EdgeInsets.all(8),
@@ -127,7 +133,9 @@ class _GameScreenState extends State<GameScreen> {
                             p.roundScores[r].toStringAsFixed(1),
                             textAlign: TextAlign.center,
                             style: TextStyle(
-                              color: p.roundScores[r] >= 0 ? Colors.greenAccent : Colors.redAccent,
+                              color: p.roundScores[r] >= 0
+                                  ? Colors.greenAccent
+                                  : Colors.redAccent,
                             ),
                           ),
                         )),
@@ -138,14 +146,19 @@ class _GameScreenState extends State<GameScreen> {
                 children: [
                   const Padding(
                     padding: EdgeInsets.all(8),
-                    child: Text('Tot', style: TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold)),
+                    child: Text('Tot',
+                        style: TextStyle(
+                            color: Color(0xFFFFD54F),
+                            fontWeight: FontWeight.bold)),
                   ),
                   ...engine.players.map((p) => Padding(
                         padding: const EdgeInsets.all(8),
                         child: Text(
                           p.totalScore.toStringAsFixed(1),
                           textAlign: TextAlign.center,
-                          style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold),
+                          style: const TextStyle(
+                              color: Color(0xFFFFD54F),
+                              fontWeight: FontWeight.bold),
                         ),
                       )),
                 ],
@@ -156,7 +169,8 @@ class _GameScreenState extends State<GameScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close', style: TextStyle(color: Color(0xFFFFD54F))),
+            child:
+                const Text('Close', style: TextStyle(color: Color(0xFFFFD54F))),
           ),
         ],
       ),
@@ -200,15 +214,18 @@ class _GameScreenState extends State<GameScreen> {
           Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new, color: Color(0xFFFFE082), size: 18),
+                icon: const Icon(Icons.arrow_back_ios_new,
+                    color: Color(0xFFFFE082), size: 18),
                 onPressed: () => Navigator.maybePop(context),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: Colors.black38,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFD4AF37).withValues(alpha: 0.45)),
+                  border: Border.all(
+                      color: const Color(0xFFD4AF37).withValues(alpha: 0.45)),
                 ),
                 child: Text(
                   'Round ${engine.currentRound}/${CallBreakEngine.totalRounds}  •  ♠ Trump',
@@ -225,22 +242,26 @@ class _GameScreenState extends State<GameScreen> {
             children: [
               IconButton(
                 tooltip: 'Emotes',
-                icon: const Icon(Icons.emoji_emotions_outlined, color: Color(0xFFFFE082), size: 22),
+                icon: const Icon(Icons.emoji_emotions_outlined,
+                    color: Color(0xFFFFE082), size: 22),
                 onPressed: _showEmotes,
               ),
               IconButton(
                 tooltip: 'Rotate / Lock Orientation',
-                icon: const Icon(Icons.screen_rotation, color: Color(0xFFFFE082), size: 22),
+                icon: const Icon(Icons.screen_rotation,
+                    color: Color(0xFFFFE082), size: 22),
                 onPressed: _toggleOrientation,
               ),
               IconButton(
                 tooltip: 'Scoreboard',
-                icon: const Icon(Icons.leaderboard_rounded, color: Color(0xFFFFE082), size: 22),
+                icon: const Icon(Icons.leaderboard_rounded,
+                    color: Color(0xFFFFE082), size: 22),
                 onPressed: _showScoreboard,
               ),
               IconButton(
                 tooltip: 'Restart Match',
-                icon: const Icon(Icons.refresh_rounded, color: Color(0xFFFFE082), size: 22),
+                icon: const Icon(Icons.refresh_rounded,
+                    color: Color(0xFFFFE082), size: 22),
                 onPressed: engine.startNewMatch,
               ),
             ],
@@ -256,12 +277,14 @@ class _GameScreenState extends State<GameScreen> {
         _buildTopBar(),
         PlayerBadge(
           player: engine.players[2],
-          isActiveTurn: engine.currentTurnIndex == 2 && engine.phase == GamePhase.playing,
+          isActiveTurn:
+              engine.currentTurnIndex == 2 && engine.phase == GamePhase.playing,
         ),
         const SizedBox(height: 6),
         Text(
           engine.statusBanner,
-          style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
+          style: const TextStyle(
+              color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w500),
         ),
         Expanded(
           child: Row(
@@ -270,7 +293,8 @@ class _GameScreenState extends State<GameScreen> {
                 padding: const EdgeInsets.only(left: 8),
                 child: PlayerBadge(
                   player: engine.players[3],
-                  isActiveTurn: engine.currentTurnIndex == 3 && engine.phase == GamePhase.playing,
+                  isActiveTurn: engine.currentTurnIndex == 3 &&
+                      engine.phase == GamePhase.playing,
                   compact: true,
                 ),
               ),
@@ -279,7 +303,8 @@ class _GameScreenState extends State<GameScreen> {
                 padding: const EdgeInsets.only(right: 8),
                 child: PlayerBadge(
                   player: engine.players[1],
-                  isActiveTurn: engine.currentTurnIndex == 1 && engine.phase == GamePhase.playing,
+                  isActiveTurn: engine.currentTurnIndex == 1 &&
+                      engine.phase == GamePhase.playing,
                   compact: true,
                 ),
               ),
@@ -294,7 +319,8 @@ class _GameScreenState extends State<GameScreen> {
             children: [
               PlayerBadge(
                 player: engine.players[0],
-                isActiveTurn: engine.currentTurnIndex == 0 && engine.phase == GamePhase.playing,
+                isActiveTurn: engine.currentTurnIndex == 0 &&
+                    engine.phase == GamePhase.playing,
               ),
               if (engine.activeEmote != null) ...[
                 const SizedBox(width: 10),
@@ -324,7 +350,8 @@ class _GameScreenState extends State<GameScreen> {
                       top: 0,
                       child: PlayerBadge(
                         player: engine.players[2],
-                        isActiveTurn: engine.currentTurnIndex == 2 && engine.phase == GamePhase.playing,
+                        isActiveTurn: engine.currentTurnIndex == 2 &&
+                            engine.phase == GamePhase.playing,
                         compact: true,
                       ),
                     ),
@@ -332,7 +359,8 @@ class _GameScreenState extends State<GameScreen> {
                       left: 14,
                       child: PlayerBadge(
                         player: engine.players[3],
-                        isActiveTurn: engine.currentTurnIndex == 3 && engine.phase == GamePhase.playing,
+                        isActiveTurn: engine.currentTurnIndex == 3 &&
+                            engine.phase == GamePhase.playing,
                         compact: true,
                       ),
                     ),
@@ -340,7 +368,8 @@ class _GameScreenState extends State<GameScreen> {
                       right: 14,
                       child: PlayerBadge(
                         player: engine.players[1],
-                        isActiveTurn: engine.currentTurnIndex == 1 && engine.phase == GamePhase.playing,
+                        isActiveTurn: engine.currentTurnIndex == 1 &&
+                            engine.phase == GamePhase.playing,
                         compact: true,
                       ),
                     ),
@@ -366,7 +395,8 @@ class _GameScreenState extends State<GameScreen> {
             children: [
               PlayerBadge(
                 player: engine.players[0],
-                isActiveTurn: engine.currentTurnIndex == 0 && engine.phase == GamePhase.playing,
+                isActiveTurn: engine.currentTurnIndex == 0 &&
+                    engine.phase == GamePhase.playing,
                 compact: true,
               ),
               if (engine.activeEmote != null)
@@ -463,7 +493,8 @@ class _GameScreenState extends State<GameScreen> {
           children: [
             const Text(
               'Your Bid:',
-              style: TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.bold),
+              style: TextStyle(
+                  color: Color(0xFFFFD54F), fontWeight: FontWeight.bold),
             ),
             for (int b = 1; b <= 8; b++)
               SizedBox(
@@ -474,13 +505,15 @@ class _GameScreenState extends State<GameScreen> {
                     padding: EdgeInsets.zero,
                     backgroundColor: const Color(0xFF1B5E43),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
                   ),
                   onPressed: () {
                     HapticFeedback.selectionClick();
                     engine.submitBid(0, b);
                   },
-                  child: Text('$b', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  child: Text('$b',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ),
           ],
@@ -488,7 +521,8 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
 
-    if (engine.phase == GamePhase.roundOver || engine.phase == GamePhase.matchOver) {
+    if (engine.phase == GamePhase.roundOver ||
+        engine.phase == GamePhase.matchOver) {
       final isMatchOver = engine.phase == GamePhase.matchOver;
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -497,12 +531,15 @@ class _GameScreenState extends State<GameScreen> {
             backgroundColor: const Color(0xFFD4AF37),
             foregroundColor: Colors.black,
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
           ),
           onPressed: isMatchOver ? engine.startNewMatch : engine.nextRound,
           icon: Icon(isMatchOver ? Icons.replay : Icons.arrow_forward),
           label: Text(
-            isMatchOver ? 'Play New Match' : 'Start Round ${engine.currentRound + 1}',
+            isMatchOver
+                ? 'Play New Match'
+                : 'Start Round ${engine.currentRound + 1}',
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
         ),
@@ -516,7 +553,8 @@ class _GameScreenState extends State<GameScreen> {
     final hand = engine.players[0].hand;
     if (hand.isEmpty) return const SizedBox(height: 80);
 
-    final isMyTurn = engine.phase == GamePhase.playing && engine.currentTurnIndex == 0;
+    final isMyTurn =
+        engine.phase == GamePhase.playing && engine.currentTurnIndex == 0;
     final validCards = isMyTurn ? engine.getValidCards(0) : <PlayingCard>[];
 
     final cardW = isLandscape ? 58.0 : 62.0;

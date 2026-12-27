@@ -20,7 +20,8 @@ class PlayingCardWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = card.isRed ? const Color(0xFFD32F2F) : const Color(0xFF1A1F2C);
+    final color =
+        card.isRed ? const Color(0xFFD32F2F) : const Color(0xFF1A1F2C);
 
     return GestureDetector(
       onTap: isPlayable && onTap != null

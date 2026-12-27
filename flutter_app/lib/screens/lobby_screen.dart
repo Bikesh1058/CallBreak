@@ -71,17 +71,20 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: const Color(0xFF0D3828),
-                        border: Border.all(color: const Color(0xFFD4AF37), width: 2),
+                        border: Border.all(
+                            color: const Color(0xFFD4AF37), width: 2),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFFD4AF37).withValues(alpha: 0.28),
+                            color:
+                                const Color(0xFFD4AF37).withValues(alpha: 0.28),
                             blurRadius: 24,
                           ),
                         ],
                       ),
                       child: const Text(
                         '♠',
-                        style: TextStyle(fontSize: 44, color: Color(0xFFFFD54F)),
+                        style:
+                            TextStyle(fontSize: 44, color: Color(0xFFFFD54F)),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -116,7 +119,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         icon: const Icon(Icons.play_arrow_rounded, size: 28),
                         label: const Text(
                           'PLAY QUICK MATCH (AI BOTS)',
-                          style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w800, fontSize: 15),
                         ),
                       ),
                     ),
@@ -136,7 +140,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           await _ws.connect('Player');
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Multiplayer: ${_ws.status}')),
+                              SnackBar(
+                                  content: Text('Multiplayer: ${_ws.status}')),
                             );
                           }
                         },
@@ -161,8 +166,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     SegmentedButton<String>(
                       segments: const [
                         ButtonSegment(value: 'Auto', label: Text('Auto')),
-                        ButtonSegment(value: 'Portrait', label: Text('Vertical')),
-                        ButtonSegment(value: 'Landscape', label: Text('Horizontal')),
+                        ButtonSegment(
+                            value: 'Portrait', label: Text('Vertical')),
+                        ButtonSegment(
+                            value: 'Landscape', label: Text('Horizontal')),
                       ],
                       selected: {_selectedOrientation},
                       onSelectionChanged: (set) => _applyOrientation(set.first),

@@ -110,7 +110,8 @@ class CallBreakEngine extends ChangeNotifier {
   void submitBid(int playerIndex, int bid) {
     if (phase != GamePhase.bidding || playerIndex != currentTurnIndex) return;
     players[playerIndex].bid = bid.clamp(1, 8);
-    statusBanner = '${players[playerIndex].name} bid ${players[playerIndex].bid}';
+    statusBanner =
+        '${players[playerIndex].name} bid ${players[playerIndex].bid}';
 
     final allBid = players.every((p) => p.bid > 0);
     if (allBid) {
@@ -215,7 +216,9 @@ class CallBreakEngine extends ChangeNotifier {
   }
 
   void playCard(int playerIndex, PlayingCard card) {
-    if (phase != GamePhase.playing || playerIndex != currentTurnIndex || _isBusy) {
+    if (phase != GamePhase.playing ||
+        playerIndex != currentTurnIndex ||
+        _isBusy) {
       return;
     }
     final valid = getValidCards(playerIndex);
